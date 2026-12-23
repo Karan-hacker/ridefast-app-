@@ -1,0 +1,1575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>RideFast - Customer App</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Leaflet CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    try {
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+            colors: {
+              rf: {
+                yellow: '#FACC15',
+                yellowDark: '#EAB308',
+                black: '#0A0A0A'
+              }
+            }
+          }
+        }
+      };
+    } catch (e) {}
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0f172a;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    .glass {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+
+    @keyframes loadBar {
+      0% { width: 10%; }
+      65% { width: 82%; }
+      100% { width: 100%; }
+    }
+    .splash-bar { animation: loadBar 0.85s ease-out forwards; }
+
+    @keyframes floatBike {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .splash-float { animation: floatBike 1.4s ease-in-out infinite; }
+
+    @keyframes pulseRing {
+      0% { transform: scale(0.7); opacity: 0.9; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+    .radar-1 { animation: pulseRing 1.6s ease-out infinite; }
+    .radar-2 { animation: pulseRing 1.6s ease-out infinite 0.55s; }
+
+    .drawer-backdrop { transition: opacity 0.22s ease; }
+    .drawer-panel { transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+
+    .leaflet-container {
+      background: #e9eef2 !important;
+      font-family: 'Inter', sans-serif !important;
+    }
+  </style>
+</head>
+<body class="flex items-center justify-center sm:p-3">
+
+  <!-- Mobile App Shell -->
+  <div id="app" class="relative w-full h-[100dvh] sm:max-w-[430px] sm:h-[94dvh] sm:max-h-[880px] bg-[#e9eef2] sm:rounded-[34px] sm:shadow-2xl sm:border-[6px] sm:border-slate-800 overflow-hidden flex flex-col">
+
+    <!-- 1. SPLASH SCREEN (Guaranteed 900ms auto-dismiss + tap to skip) -->
+    <div id="splashScreen" class="absolute inset-0 z-[100] bg-[#0A0A0A] text-white flex flex-col items-center justify-between py-14 px-8 transition-opacity duration-300 cursor-pointer">
+      <div class="w-full flex justify-center">
+        <span class="text-[10px] font-bold uppercase tracking-[0.22em] text-[#FACC15] bg-white/10 px-3 py-1 rounded-full">
+          Renusagar &bull; Anpara &bull; UP
+        </span>
+      </div>
+
+      <div class="flex flex-col items-center gap-4">
+        <div class="splash-float w-20 h-20 rounded-3xl bg-[#FACC15] text-[#0A0A0A] flex items-center justify-center shadow-[0_0_45px_rgba(250,204,21,0.45)]">
+          <svg class="w-11 h-11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="5.5" cy="17.5" r="3"></circle>
+            <circle cx="18.5" cy="17.5" r="3"></circle>
+            <path d="M15 6a1 1 0 1 0 0-2 1 1 0 0 0 0 2zm-3 11.5V14l-3-3 4-3 2 3h2"></path>
+          </svg>
+        </div>
+        <div class="text-center">
+          <h1 class="text-4xl font-black tracking-tight">Ride<span class="text-[#FACC15]">Fast</span></h1>
+          <p class="text-xs text-gray-400 font-medium mt-1">Bike &bull; Auto &bull; Mini Cab</p>
+        </div>
+      </div>
+
+      <div class="w-full max-w-[220px] space-y-2.5 text-center">
+        <div class="w-full h-1.5 bg-white/15 rounded-full overflow-hidden">
+          <div class="h-full bg-[#FACC15] rounded-full splash-bar"></div>
+        </div>
+        <p class="text-[11px] font-semibold text-gray-400">Opening app... (Tap to skip)</p>
+      </div>
+    </div>
+
+    <!-- 2. MAP CONTAINER -->
+    <div id="mapContainer" class="absolute inset-0 w-full h-full z-0 overflow-hidden bg-[#e9eef2]">
+      <!-- Offline SVG Grid Fallback -->
+      <svg id="offlineFallbackMap" viewBox="0 0 430 880" preserveAspectRatio="xMidYMid slice" class="w-full h-full block">
+        <defs>
+          <pattern id="cleanGrid" width="36" height="36" patternUnits="userSpaceOnUse">
+            <path d="M 36 0 L 0 0 0 36" fill="none" stroke="#d5dde5" stroke-width="0.9"></path>
+          </pattern>
+        </defs>
+        <rect width="430" height="880" fill="#e9eef2"></rect>
+        <rect width="430" height="880" fill="url(#cleanGrid)"></rect>
+        <g stroke="#ffffff" stroke-linecap="round" fill="none" opacity="0.9">
+          <line x1="0" y1="210" x2="430" y2="210" stroke-width="14"></line>
+          <line x1="0" y1="360" x2="430" y2="360" stroke-width="12"></line>
+          <line x1="120" y1="0" x2="120" y2="880" stroke-width="12"></line>
+          <line x1="290" y1="0" x2="290" y2="880" stroke-width="14"></line>
+        </g>
+        <text x="215" y="290" text-anchor="middle" fill="#94a3b8" font-size="11" font-weight="700" font-family="Inter, sans-serif">
+          Renusagar / Anpara Map View
+        </text>
+      </svg>
+
+      <!-- Leaflet Map Layer (zero clutter pins on initial load) -->
+      <div id="leafletMap" class="absolute inset-0 w-full h-full z-10"></div>
+    </div>
+
+    <!-- 3. FLOATING TOP BAR -->
+    <header class="relative z-20 flex items-center justify-between px-3.5 pt-3.5 pointer-events-none">
+      <div class="flex items-center gap-2 pointer-events-auto">
+        <button id="btnOpenDrawer" aria-label="Menu" class="w-10 h-10 rounded-2xl glass shadow-md border border-white/70 flex items-center justify-center text-[#0A0A0A] active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"></path>
+          </svg>
+        </button>
+        <div class="glass px-3 py-2 rounded-2xl shadow-md border border-white/70 flex items-center gap-1.5">
+          <span class="w-5 h-5 rounded-md bg-[#FACC15] text-[#0A0A0A] font-black text-[10px] flex items-center justify-center">R</span>
+          <span class="font-black text-xs tracking-tight text-[#0A0A0A]">Ride<span class="text-amber-500">Fast</span></span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 pointer-events-auto">
+        <button id="btnTogglePins" class="h-10 px-2.5 rounded-2xl glass shadow-md border border-white/70 text-[10px] font-black tracking-wide text-[#0A0A0A] active:scale-95 transition">
+          PINS
+        </button>
+        <button id="btnToggleMapType" class="h-10 px-3 rounded-2xl glass shadow-md border border-white/70 text-[11px] font-black tracking-wide text-[#0A0A0A] active:scale-95 transition">
+          SAT
+        </button>
+        <button id="btnRecenter" aria-label="Recenter Map" class="w-10 h-10 rounded-2xl glass shadow-md border border-white/70 flex items-center justify-center text-blue-600 active:scale-95 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2v3m0 14v3M2 12h3m14 0h3"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Open Map Spacer -->
+    <div class="flex-1"></div>
+
+    <!-- 4. BOTTOM SHEET -->
+    <section id="bottomSheet" class="relative z-20 bg-white rounded-t-[28px] shadow-[0_-10px_35px_rgba(0,0,0,0.16)] border-t border-gray-100 max-h-[72dvh] overflow-y-auto no-scrollbar">
+      <div class="w-10 h-1.5 bg-gray-300 rounded-full mx-auto mt-2.5 mb-1"></div>
+
+      <!-- STEP 1: HOME -->
+      <div id="viewHome" class="px-4 pt-2 pb-5 space-y-4">
+        <div>
+          <p class="text-xs font-semibold text-gray-500">
+            Namaste, <span id="homeUserName" class="text-[#0A0A0A] font-bold">Arjun</span>
+          </p>
+          <button id="btnOpenSearch" class="w-full mt-2 bg-gray-100 hover:bg-gray-200/80 active:scale-[0.99] transition rounded-2xl px-4 py-3.5 flex items-center gap-3 border border-gray-200/80">
+            <span class="w-8 h-8 rounded-full bg-[#FACC15] text-[#0A0A0A] flex items-center justify-center shrink-0">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+                <circle cx="11" cy="11" r="7"></circle>
+                <path stroke-linecap="round" d="M20 20l-3.5-3.5"></path>
+              </svg>
+            </span>
+            <span class="text-base font-extrabold text-[#0A0A0A] flex-1 text-left">Where to?</span>
+            <span class="text-[11px] font-bold bg-white px-2.5 py-1 rounded-full text-gray-700 shadow-sm border border-gray-200">Now</span>
+          </button>
+        </div>
+
+        <!-- Quick Service Picks -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-gray-500">Ride Options</h2>
+            <span class="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+              Code: RIDE50
+            </span>
+          </div>
+          <div class="grid grid-cols-3 gap-2.5">
+            <button data-service="bike" class="service-pick bg-gray-50 hover:bg-yellow-50 border border-gray-200 rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 transition">
+              <span class="text-2xl">&#127949;</span>
+              <span class="text-xs font-extrabold text-gray-900">Bike</span>
+              <span class="text-[10px] font-semibold text-green-600">Fastest</span>
+            </button>
+            <button data-service="auto" class="service-pick bg-gray-50 hover:bg-yellow-50 border border-gray-200 rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 transition">
+              <span class="text-2xl">&#128762;</span>
+              <span class="text-xs font-extrabold text-gray-900">Auto</span>
+              <span class="text-[10px] font-semibold text-gray-500">No hassle</span>
+            </button>
+            <button data-service="cab" class="service-pick bg-gray-50 hover:bg-yellow-50 border border-gray-200 rounded-2xl p-3 flex flex-col items-center gap-1 active:scale-95 transition">
+              <span class="text-2xl">&#128662;</span>
+              <span class="text-xs font-extrabold text-gray-900">Mini Cab</span>
+              <span class="text-[10px] font-semibold text-gray-500">AC Ride</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Recent Rides -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-extrabold uppercase tracking-wider text-gray-500">Recent Rides</h2>
+            <button id="btnHomeHistory" class="text-xs font-bold text-blue-600">See all</button>
+          </div>
+          <div id="homeRecentList" class="space-y-1.5"></div>
+        </div>
+      </div>
+
+      <!-- STEP 2: SEARCH WITH INSTANT AUTOCOMPLETE + 100 KM RANKING -->
+      <div id="viewSearch" class="hidden px-4 pt-2 pb-5 space-y-3">
+        <div class="flex items-center justify-between">
+          <button id="btnBackHome" class="w-9 h-9 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center font-bold">&larr;</button>
+          <h2 class="text-sm font-black text-[#0A0A0A]">Plan Your Ride</h2>
+          <div class="flex items-center gap-1">
+            <button id="btnSearchDataset" class="text-[10px] font-extrabold bg-yellow-100 text-amber-900 border border-yellow-300 px-2 py-1 rounded-lg">
+              Data
+            </button>
+            <button id="btnClearRoute" class="text-[11px] font-bold text-gray-500 hover:text-red-600 px-1.5 py-1">Reset</button>
+          </div>
+        </div>
+
+        <!-- Pickup & Drop Input Card -->
+        <div class="bg-gray-50 border border-gray-200 rounded-2xl p-3 space-y-2 relative">
+          <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-full bg-green-600 shrink-0 ring-4 ring-green-100"></span>
+            <input id="inputPickup" type="text" autocomplete="off" placeholder="Enter pickup (Shaktinagar, Bina Colony, UP)" class="w-full bg-transparent text-sm font-bold text-gray-900 focus:outline-none py-1" />
+            <button id="btnClearPickup" class="hidden text-gray-400 hover:text-gray-700 text-xs font-bold px-1.5">&#10005;</button>
+          </div>
+          <div class="border-t border-gray-200 ml-6"></div>
+          <div class="flex items-center gap-2.5">
+            <span class="w-3 h-3 rounded-sm bg-red-600 shrink-0 ring-4 ring-red-100"></span>
+            <input id="inputDrop" type="text" autocomplete="off" placeholder="Where to? (lko, knp, gkp, rbt, vns)" class="w-full bg-transparent text-sm font-bold text-gray-900 focus:outline-none py-1" />
+            <button id="btnClearDrop" class="hidden text-gray-400 hover:text-gray-700 text-xs font-bold px-1.5">&#10005;</button>
+          </div>
+        </div>
+
+        <!-- Directory Count & Radius Toggle -->
+        <div class="flex items-center justify-between text-[10px] text-gray-500 font-semibold px-1">
+          <span id="directorySummary">100 km Priority &bull; 75 UP Districts</span>
+          <button id="btnToggleRadius" class="text-blue-600 font-bold underline">All UP</button>
+        </div>
+
+        <!-- Instant Autocomplete Dropdown List -->
+        <div id="suggestionBox" class="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden max-h-[210px] overflow-y-auto no-scrollbar divide-y divide-gray-100"></div>
+
+        <button id="btnConfirmRoute" class="w-full bg-[#0A0A0A] text-[#FACC15] font-extrabold py-3.5 rounded-2xl shadow-lg text-sm active:scale-[0.98] transition">
+          Confirm Route &amp; View Fares
+        </button>
+      </div>
+
+      <!-- STEP 3: VEHICLE SELECTION -->
+      <div id="viewVehicles" class="hidden px-4 pt-2 pb-5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <button id="btnBackSearch" class="w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center font-bold shrink-0">&larr;</button>
+          <div class="flex-1 bg-gray-100 rounded-2xl px-3 py-2 text-xs flex items-center justify-between min-w-0">
+            <span id="fareRouteLabel" class="font-bold text-gray-900 truncate">Pickup &rarr; Drop</span>
+            <span id="fareDistLabel" class="font-extrabold text-amber-800 bg-yellow-200 px-2 py-0.5 rounded-full shrink-0 ml-2">4.0 km</span>
+          </div>
+        </div>
+
+        <div id="vehicleList" class="space-y-2"></div>
+
+        <!-- Promo & Payment Row -->
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <div class="flex items-center bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5">
+            <input id="promoInput" type="text" placeholder="RIDE50" class="w-full bg-transparent text-xs font-bold uppercase text-gray-900 focus:outline-none" />
+            <button id="btnApplyPromo" class="text-[10px] font-black bg-[#0A0A0A] text-[#FACC15] px-2 py-1 rounded-lg shrink-0">Apply</button>
+          </div>
+          <button id="btnCyclePay" class="bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl px-3 py-2 flex items-center justify-between text-xs font-bold text-gray-900">
+            <span class="flex items-center gap-1.5 truncate">
+              <span id="payIcon">&#128181;</span>
+              <span id="payLabel" class="truncate">Cash</span>
+            </span>
+            <span class="text-gray-400">&#9662;</span>
+          </button>
+        </div>
+
+        <p id="promoBadge" class="hidden text-[11px] font-bold text-green-700 bg-green-50 border border-green-200 rounded-xl px-3 py-1.5"></p>
+
+        <button id="btnBookRide" class="w-full bg-[#0A0A0A] text-white font-extrabold text-base py-3.5 rounded-2xl shadow-xl flex items-center justify-center gap-2 active:scale-[0.98] transition">
+          <span id="bookBtnLabel">Book Bike &bull; &#8377;43</span>
+          <span class="text-[#FACC15]">&rarr;</span>
+        </button>
+      </div>
+
+      <!-- STEP 4: FINDING CAPTAIN -->
+      <div id="viewFinding" class="hidden px-4 pt-5 pb-6 flex flex-col items-center text-center gap-4">
+        <div class="relative w-20 h-20 flex items-center justify-center">
+          <div class="absolute inset-0 rounded-full bg-yellow-300/60 radar-1"></div>
+          <div class="absolute inset-0 rounded-full bg-yellow-400/40 radar-2"></div>
+          <div class="w-14 h-14 rounded-full bg-[#FACC15] text-[#0A0A0A] flex items-center justify-center shadow-lg relative z-10 text-2xl">
+            &#127949;
+          </div>
+        </div>
+        <div>
+          <h2 class="text-lg font-black text-[#0A0A0A]">Finding Captain...</h2>
+          <p class="text-xs text-gray-500 mt-1">Matching you with a nearby verified captain</p>
+        </div>
+        <div class="w-full bg-gray-50 border border-gray-200 rounded-2xl p-3 flex items-center justify-between text-xs">
+          <div class="text-left">
+            <span class="text-gray-500 block">Ride</span>
+            <span id="findingVehicle" class="font-extrabold text-[#0A0A0A]">Bike</span>
+          </div>
+          <div class="text-right">
+            <span class="text-gray-500 block">Fare</span>
+            <span id="findingFare" class="font-black text-base text-[#0A0A0A]">&#8377;43</span>
+          </div>
+        </div>
+        <button id="btnCancelFinding" class="w-full py-3 rounded-2xl border-2 border-red-200 text-red-600 font-extrabold text-sm hover:bg-red-50">
+          Cancel Ride
+        </button>
+      </div>
+
+      <!-- STEP 5: ACTIVE RIDE -->
+      <div id="viewActive" class="hidden px-4 pt-2 pb-5 space-y-3">
+        <div class="bg-[#0A0A0A] text-white rounded-2xl p-3.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <span id="activeChip" class="inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#FACC15] text-[#0A0A0A] mb-1">
+              Captain Arriving
+            </span>
+            <h3 id="activeTitle" class="text-base font-extrabold leading-tight truncate">2 mins away</h3>
+            <p class="text-[11px] text-gray-400 mt-0.5 truncate">Share OTP to start trip</p>
+          </div>
+          <div class="bg-white/10 border border-white/15 rounded-xl px-3 py-2 text-center shrink-0">
+            <span class="text-[9px] font-bold uppercase tracking-wider text-gray-300 block">OTP</span>
+            <span id="activeOtp" class="text-lg font-black tracking-widest text-[#FACC15]">4829</span>
+          </div>
+        </div>
+
+        <div class="bg-gray-50 border border-gray-200 rounded-2xl p-3 flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl bg-[#FACC15] text-[#0A0A0A] font-black text-base flex items-center justify-center shrink-0">RK</div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-1.5">
+              <h4 class="font-extrabold text-sm text-[#0A0A0A] truncate">Rahul Kumar</h4>
+              <span class="text-[11px] font-bold bg-white border border-gray-200 px-1.5 py-0.5 rounded-full">&#9733; 4.9</span>
+            </div>
+            <p id="activeVehiclePlate" class="text-xs text-gray-500 font-semibold truncate mt-0.5">Hero Splendor+ &bull; UP 64 AB 4321</p>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="btnOpenChat" class="w-10 h-10 rounded-full bg-white border border-gray-200 flex items-center justify-center text-sm">&#128172;</button>
+            <button id="btnCallCaptain" class="w-10 h-10 rounded-full bg-green-600 text-white flex items-center justify-center text-sm">&#128222;</button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <button id="btnStartTrip" class="flex-1 bg-[#FACC15] text-[#0A0A0A] font-extrabold text-xs py-3 rounded-xl shadow">
+            Verify OTP &amp; Start
+          </button>
+          <button id="btnFinishTrip" class="hidden flex-1 bg-green-600 text-white font-extrabold text-xs py-3 rounded-xl shadow">
+            Complete Ride
+          </button>
+          <button id="btnOpenSOS" class="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-600 font-black text-xs">
+            SOS
+          </button>
+        </div>
+
+        <button id="btnCancelActive" class="w-full py-2.5 rounded-xl border border-gray-200 text-red-600 font-bold text-xs hover:bg-red-50">
+          Cancel Ride
+        </button>
+      </div>
+
+      <!-- STEP 6: COMPLETED & RATING -->
+      <div id="viewCompleted" class="hidden px-4 pt-3 pb-5 space-y-3 text-center">
+        <div class="w-12 h-12 rounded-full bg-green-100 text-green-600 flex items-center justify-center mx-auto text-xl font-black">&#10003;</div>
+        <h2 class="text-xl font-black text-[#0A0A0A]">Ride Completed!</h2>
+        <p id="doneRouteText" class="text-xs text-gray-500 font-medium"></p>
+
+        <div class="bg-gray-50 border border-gray-200 rounded-2xl p-3.5 flex items-center justify-between">
+          <div class="text-left">
+            <span class="text-[10px] font-bold uppercase text-gray-500">Total Fare</span>
+            <div id="doneFareText" class="text-2xl font-black text-[#0A0A0A]">&#8377;43</div>
+          </div>
+          <span id="donePayText" class="text-[11px] font-bold bg-green-100 text-green-800 px-3 py-1 rounded-full">Paid via Cash</span>
+        </div>
+
+        <div>
+          <p class="text-xs font-bold text-gray-700 mb-1.5">Rate your Captain</p>
+          <div id="starRow" class="flex justify-center gap-2">
+            <button data-star="1" class="star-btn text-3xl text-amber-400">&#9733;</button>
+            <button data-star="2" class="star-btn text-3xl text-amber-400">&#9733;</button>
+            <button data-star="3" class="star-btn text-3xl text-amber-400">&#9733;</button>
+            <button data-star="4" class="star-btn text-3xl text-amber-400">&#9733;</button>
+            <button data-star="5" class="star-btn text-3xl text-amber-400">&#9733;</button>
+          </div>
+        </div>
+
+        <button id="btnDoneFinish" class="w-full bg-[#0A0A0A] text-[#FACC15] font-extrabold py-3.5 rounded-2xl shadow-lg text-sm">
+          Done
+        </button>
+      </div>
+    </section>
+
+    <!-- SIDE DRAWER -->
+    <div id="sideDrawer" class="hidden absolute inset-0 z-40">
+      <div id="drawerBackdrop" class="drawer-backdrop absolute inset-0 bg-black/50 opacity-0"></div>
+      <aside id="drawerPanel" class="drawer-panel absolute top-0 left-0 h-full w-[82%] max-w-[310px] bg-white shadow-2xl flex flex-col -translate-x-full">
+        <div class="bg-[#0A0A0A] text-white p-5 pt-8">
+          <div class="flex items-center gap-3">
+            <div id="drawerAvatar" class="w-12 h-12 rounded-2xl bg-[#FACC15] text-[#0A0A0A] font-black text-lg flex items-center justify-center">A</div>
+            <div class="min-w-0">
+              <h3 id="drawerName" class="font-extrabold text-base truncate">Arjun</h3>
+              <p id="drawerPhone" class="text-xs text-gray-400 font-medium">+91 98765 43210</p>
+            </div>
+          </div>
+          <div class="mt-4 bg-white/10 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+            <span class="text-gray-300 font-medium">Wallet Balance</span>
+            <span id="drawerWallet" class="font-black text-[#FACC15]">&#8377;150</span>
+          </div>
+        </div>
+        <nav class="flex-1 p-3 space-y-1">
+          <button data-modal="modalHistory" class="drawer-open w-full flex items-center gap-3 px-3.5 py-3 rounded-xl hover:bg-gray-100 text-sm font-bold text-gray-800">&#128338; Ride History</button>
+          <button data-modal="modalWallet" class="drawer-open w-full flex items-center gap-3 px-3.5 py-3 rounded-xl hover:bg-gray-100 text-sm font-bold text-gray-800">&#128179; Wallet</button>
+          <button data-modal="modalDataset" class="drawer-open w-full flex items-center gap-3 px-3.5 py-3 rounded-xl hover:bg-gray-100 text-sm font-bold text-gray-800">&#128450; Dataset &amp; Official Sources</button>
+          <button data-modal="modalProfile" class="drawer-open w-full flex items-center gap-3 px-3.5 py-3 rounded-xl hover:bg-gray-100 text-sm font-bold text-gray-800">&#128100; Profile &amp; Settings</button>
+          <button id="btnDrawerSOS" class="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl hover:bg-red-50 text-sm font-bold text-red-600">&#128737; Safety &amp; SOS</button>
+        </nav>
+        <div class="p-3 border-t border-gray-100 text-[10px] text-gray-400 font-semibold flex justify-between">
+          <span>RideFast v10</span>
+          <span>UP 75 Districts</span>
+        </div>
+      </aside>
+    </div>
+
+    <!-- MODAL: HISTORY -->
+    <div id="modalHistory" class="hidden absolute inset-0 z-50 bg-white flex flex-col">
+      <div class="flex items-center justify-between px-4 py-4 border-b border-gray-100">
+        <button class="modal-close w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center font-bold">&#10005;</button>
+        <h2 class="text-base font-black text-[#0A0A0A]">Ride History</h2>
+        <button id="btnClearHistory" class="text-xs font-bold text-red-600">Clear</button>
+      </div>
+      <div id="historyList" class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5"></div>
+    </div>
+
+    <!-- MODAL: WALLET -->
+    <div id="modalWallet" class="hidden absolute inset-0 z-50 bg-white flex flex-col">
+      <div class="flex items-center justify-between px-4 py-4 border-b border-gray-100">
+        <button class="modal-close w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center font-bold">&#10005;</button>
+        <h2 class="text-base font-black text-[#0A0A0A]">Wallet</h2>
+        <div class="w-9"></div>
+      </div>
+      <div class="p-4 space-y-4">
+        <div class="bg-[#0A0A0A] text-white rounded-3xl p-5 shadow-lg">
+          <p class="text-xs text-gray-400 font-semibold">Available Balance</p>
+          <div id="walletBalanceText" class="text-4xl font-black text-[#FACC15] mt-1">&#8377;150</div>
+          <div class="flex gap-2 mt-4">
+            <button data-add="100" class="add-bal flex-1 bg-white/15 py-2 rounded-xl text-xs font-extrabold">+ &#8377;100</button>
+            <button data-add="200" class="add-bal flex-1 bg-white/15 py-2 rounded-xl text-xs font-extrabold">+ &#8377;200</button>
+            <button data-add="500" class="add-bal flex-1 bg-[#FACC15] text-[#0A0A0A] py-2 rounded-xl text-xs font-black">+ &#8377;500</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: DATASET & OFFICIAL SOURCES + JSON/CSV IMPORTER -->
+    <div id="modalDataset" class="hidden absolute inset-0 z-50 bg-white flex flex-col">
+      <div class="flex items-center justify-between px-4 py-4 border-b border-gray-100">
+        <button class="modal-close w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center font-bold">&#10005;</button>
+        <h2 class="text-base font-black text-[#0A0A0A]">Dataset &amp; Official Sources</h2>
+        <button id="btnClearImportedPlaces" class="text-xs font-bold text-red-600">Reset</button>
+      </div>
+      <div class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-4 text-xs">
+        <div class="bg-gray-50 border border-gray-200 rounded-2xl p-3.5 space-y-1.5">
+          <div class="font-black text-[#0A0A0A] text-sm">UP Coverage &amp; Village Scale</div>
+          <p class="text-gray-600 leading-relaxed">
+            Uttar Pradesh has <strong>75 districts</strong>, <strong>~915+ urban units</strong>, and <strong>~1.06 lakh inhabited villages</strong>. Embedding 100,000+ village strings directly in HTML freezes browser parsers; use the importer below for custom JSON/CSV stops.
+          </p>
+          <p class="text-gray-500 text-[11px]">
+            Sources: Census of India Directory &amp; eGramSwaraj / LGD.
+          </p>
+        </div>
+
+        <div class="bg-yellow-50 border border-yellow-200 rounded-2xl p-3.5 flex items-center justify-between">
+          <div>
+            <div class="font-extrabold text-[#0A0A0A]">Active Directory Count</div>
+            <div id="datasetStatsText" class="text-[11px] text-gray-600 mt-0.5">Loading...</div>
+          </div>
+          <label class="bg-[#0A0A0A] text-[#FACC15] font-extrabold text-[11px] px-3 py-2 rounded-xl cursor-pointer shrink-0">
+            Upload File
+            <input id="fileImportInput" type="file" accept=".json,.csv,text/csv,application/json" class="hidden" />
+          </label>
+        </div>
+
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label class="font-extrabold text-gray-800">Paste JSON Array or CSV (name,subtitle,lat,lng)</label>
+            <button id="btnLoadSampleCsv" class="text-[11px] font-bold text-blue-600">Sample CSV</button>
+          </div>
+          <textarea id="importTextArea" rows="5" placeholder="name,subtitle,lat,lng&#10;Kuldomari,Anpara Block,24.1985,82.7715" class="w-full bg-gray-50 border border-gray-200 rounded-2xl p-3 text-[11px] font-mono text-gray-800 focus:outline-none"></textarea>
+          <button id="btnApplyImport" class="w-full bg-[#0A0A0A] text-[#FACC15] font-extrabold py-3 rounded-2xl shadow">
+            Load Data into Search
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: PROFILE & SETTINGS -->
+    <div id="modalProfile" class="hidden absolute inset-0 z-50 bg-white flex flex-col">
+      <div class="flex items-center justify-between px-4 py-4 border-b border-gray-100">
+        <button class="modal-close w-9 h-9 rounded-full bg-gray-100 flex items-center justify-center font-bold">&#10005;</button>
+        <h2 class="text-base font-black text-[#0A0A0A]">Profile &amp; Settings</h2>
+        <div class="w-9"></div>
+      </div>
+      <div class="p-4 space-y-4">
+        <div>
+          <label class="text-xs font-bold text-gray-600 block mb-1">Full Name</label>
+          <input id="inputProfileName" type="text" class="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm font-bold focus:outline-none" />
+        </div>
+        <div>
+          <label class="text-xs font-bold text-gray-600 block mb-1">Phone Number</label>
+          <input id="inputProfilePhone" type="tel" class="w-full bg-gray-50 border border-gray-200 rounded-2xl px-4 py-3 text-sm font-bold focus:outline-none" />
+        </div>
+        <button id="btnSaveProfile" class="w-full bg-[#0A0A0A] text-[#FACC15] font-extrabold py-3.5 rounded-2xl shadow-lg text-sm">
+          Save Changes
+        </button>
+      </div>
+    </div>
+
+    <!-- MODAL: IN-APP CHAT -->
+    <div id="modalChat" class="hidden absolute inset-0 z-50 bg-white flex flex-col">
+      <div class="flex items-center justify-between px-4 py-3.5 bg-[#0A0A0A] text-white">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-[#FACC15] text-[#0A0A0A] font-black text-xs flex items-center justify-center">RK</div>
+          <div>
+            <h3 class="text-sm font-extrabold">Rahul Kumar</h3>
+            <p class="text-[10px] text-green-400 font-semibold">Online &bull; Captain</p>
+          </div>
+        </div>
+        <button class="modal-close w-8 h-8 rounded-full bg-white/15 flex items-center justify-center font-bold">&#10005;</button>
+      </div>
+      <div id="chatMessages" class="flex-1 overflow-y-auto no-scrollbar p-4 space-y-2.5 bg-gray-50">
+        <div class="bg-white border border-gray-200 rounded-2xl rounded-tl-sm px-3.5 py-2 text-xs font-medium text-gray-800 max-w-[80%]">
+          Namaste! Main aapke pickup point ki taraf aa raha hoon.
+        </div>
+      </div>
+      <div class="p-3 bg-white border-t border-gray-200 space-y-2">
+        <div class="flex gap-1.5 overflow-x-auto no-scrollbar">
+          <button data-reply="I am waiting outside" class="quick-chat shrink-0 text-[11px] font-bold bg-gray-100 px-3 py-1.5 rounded-full">I am waiting outside</button>
+          <button data-reply="Coming in 2 mins" class="quick-chat shrink-0 text-[11px] font-bold bg-gray-100 px-3 py-1.5 rounded-full">Coming in 2 mins</button>
+        </div>
+        <div class="flex gap-2">
+          <input id="chatInput" type="text" placeholder="Type a message..." class="flex-1 bg-gray-100 rounded-xl px-3.5 py-2.5 text-xs font-semibold focus:outline-none" />
+          <button id="btnSendChat" class="px-4 py-2.5 bg-[#0A0A0A] text-[#FACC15] font-extrabold text-xs rounded-xl">Send</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: SOS SAFETY -->
+    <div id="modalSOS" class="hidden absolute inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-4">
+      <div class="w-full bg-white rounded-3xl p-5 space-y-3 shadow-2xl">
+        <div class="flex items-center justify-between">
+          <h2 class="text-lg font-black text-red-600">&#128737; Emergency Safety</h2>
+          <button class="modal-close w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center font-bold">&#10005;</button>
+        </div>
+        <button id="btnSos112" class="w-full py-3 rounded-2xl bg-red-600 text-white font-black text-sm">Call National Emergency (112)</button>
+        <button id="btnSos100" class="w-full py-3 rounded-2xl bg-red-50 text-red-700 border border-red-200 font-extrabold text-sm">Call Police (100)</button>
+        <button id="btnSosShare" class="w-full py-3 rounded-2xl bg-[#0A0A0A] text-[#FACC15] font-extrabold text-sm">Share Live Ride Status</button>
+      </div>
+    </div>
+
+    <!-- TOAST -->
+    <div id="toast" class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-[80] bg-[#0A0A0A] text-white text-xs font-bold px-4 py-2.5 rounded-full shadow-2xl whitespace-nowrap border border-gray-700"></div>
+  </div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <script>
+    // =========================================================================
+    // 1. GUARANTEED SPLASH DISMISS (900ms + DOMContentLoaded + Tap to Skip)
+    // =========================================================================
+    function hideSplash() {
+      var splash = document.getElementById('splashScreen');
+      if (!splash || splash.dataset.hidden === '1') return;
+      splash.dataset.hidden = '1';
+      splash.style.opacity = '0';
+      splash.style.pointerEvents = 'none';
+      setTimeout(function () {
+        splash.style.display = 'none';
+      }, 300);
+    }
+
+    var splashEl = document.getElementById('splashScreen');
+    if (splashEl) splashEl.addEventListener('click', hideSplash);
+    window.addEventListener('DOMContentLoaded', function () {
+      setTimeout(hideSplash, 900);
+    });
+    setTimeout(hideSplash, 900);
+
+    // =========================================================================
+    // 2. DIRECTORY DATA (LOCAL SPOTS + ALL 75 UP DISTRICTS)
+    // =========================================================================
+    var STORAGE_KEY = 'ridefast_customer_app_v10';
+    var MAP_CENTER = [24.2056, 82.7832];
+
+    var LOCAL_SPOTS = [
+      { id: 'spot_anpara_mkt', name: 'Anpara Market (Cinema Road)', subtitle: 'Sonbhadra Block &bull; Local Spot', aliases: 'mkt cinema road anpara', lat: 24.2045, lng: 82.7852 },
+      { id: 'spot_anpara_stn', name: 'Anpara Railway Station', subtitle: 'Sonbhadra Block &bull; Local Spot', aliases: 'stn station rail anpara', lat: 24.2012, lng: 82.7795 },
+      { id: 'spot_anpara_tps', name: 'Anpara Thermal Power Plant', subtitle: 'Sonbhadra Block &bull; Local Spot', aliases: 'tps thermal plant', lat: 24.2140, lng: 82.7905 },
+      { id: 'spot_colgate', name: 'Renusagar Colgate', subtitle: 'Myorpur / Renusagar &bull; Local Spot', aliases: 'colgate renu', lat: 24.1965, lng: 82.7610 },
+      { id: 'spot_renu_town', name: 'Renusagar Township', subtitle: 'Myorpur / Renusagar &bull; Local Spot', aliases: 'renusagar colony', lat: 24.1995, lng: 82.7540 },
+      { id: 'spot_bina_colony', name: 'Bina Colony', subtitle: 'Sonbhadra &bull; Local Spot', aliases: 'bina colony ncl', lat: 24.1650, lng: 82.7550 },
+      { id: 'spot_bina', name: 'Bina Project (NCL)', subtitle: 'Sonbhadra Block &bull; Local Spot', aliases: 'bina ncl', lat: 24.1850, lng: 82.7420 },
+      { id: 'spot_kakri', name: 'Kakri Project (NCL)', subtitle: 'Sonbhadra Block &bull; Local Spot', aliases: 'kakri ncl', lat: 24.1710, lng: 82.7350 },
+      { id: 'spot_dibulganj', name: 'Dibulganj', subtitle: 'Sonbhadra Block &bull; Local Spot', aliases: 'dibul', lat: 24.2280, lng: 82.8120 },
+      { id: 'spot_shaktinagar', name: 'Shaktinagar', subtitle: 'Sonbhadra &bull; NTPC / Market', aliases: 'shakti ntpc saktinagar', lat: 24.2150, lng: 82.9050 },
+      { id: 'spot_renukoot', name: 'Renukoot (Hindalco)', subtitle: 'Myorpur / Renukoot &bull; Local Spot', aliases: 'hindalco renu', lat: 24.2050, lng: 83.0330 },
+      { id: 'spot_pipri', name: 'Pipri (Rihand)', subtitle: 'Dudhi / Pipri &bull; Local Spot', aliases: 'rihand dam', lat: 24.1980, lng: 83.0120 },
+      { id: 'spot_obra', name: 'Obra Dam', subtitle: 'Chopan Block &bull; Local Spot', aliases: 'obra', lat: 24.4150, lng: 82.9810 },
+      { id: 'blk_myorpur', name: 'Myorpur Block', subtitle: 'Sonbhadra &bull; Block HQ', aliases: 'myorpur', lat: 24.1780, lng: 83.0250 },
+      { id: 'blk_dudhi', name: 'Dudhi Block', subtitle: 'Sonbhadra &bull; Block HQ', aliases: 'dudhi', lat: 24.2180, lng: 83.2460 },
+      { id: 'blk_chopan', name: 'Chopan Block', subtitle: 'Sonbhadra &bull; Block HQ', aliases: 'chopan', lat: 24.5250, lng: 83.0320 },
+      { id: 'blk_robertsganj', name: 'Robertsganj (Sonbhadra HQ)', subtitle: 'Sonbhadra &bull; District HQ', aliases: 'rbt snb sonbhadra', lat: 24.6950, lng: 83.0650 }
+    ];
+
+    var UP_DISTRICTS = [
+      ['agra', 'Agra', 'agr taj', 27.1767, 78.0081],
+      ['aligarh', 'Aligarh', 'alg amu', 27.8974, 78.0880],
+      ['ambedkar_nagar', 'Ambedkar Nagar', 'abn akbarpur', 26.4400, 82.5300],
+      ['amethi', 'Amethi', 'amt', 26.1544, 81.8130],
+      ['amroha', 'Amroha', 'amr jp nagar', 28.9034, 78.4670],
+      ['auraiya', 'Auraiya', 'aur', 26.4650, 79.5050],
+      ['ayodhya', 'Ayodhya', 'ayd faizabad', 26.7922, 82.1998],
+      ['azamgarh', 'Azamgarh', 'azm', 26.0680, 83.1830],
+      ['baghpat', 'Baghpat', 'bgp', 28.9480, 77.2295],
+      ['bahraich', 'Bahraich', 'bhr', 27.5740, 81.5950],
+      ['ballia', 'Ballia', 'bal', 25.7580, 84.1490],
+      ['balrampur', 'Balrampur', 'blp', 27.4300, 82.1800],
+      ['banda', 'Banda', 'bnd', 25.4750, 80.3360],
+      ['barabanki', 'Barabanki', 'bbk', 26.9260, 81.1890],
+      ['bareilly', 'Bareilly', 'bly', 28.3670, 79.4304],
+      ['basti', 'Basti', 'bst', 26.8000, 82.7600],
+      ['bhadohi', 'Bhadohi', 'bhd sant ravidas nagar', 25.3950, 82.5690],
+      ['bijnor', 'Bijnor', 'bjn', 29.3724, 78.1366],
+      ['budaun', 'Budaun', 'bdn badaun', 28.0342, 79.1269],
+      ['bulandshahr', 'Bulandshahr', 'blr', 28.4069, 77.8498],
+      ['chandauli', 'Chandauli', 'cnd ddu', 25.2800, 83.2300],
+      ['chitrakoot', 'Chitrakoot', 'chk', 25.2010, 80.9130],
+      ['deoria', 'Deoria', 'deo', 26.5020, 83.7790],
+      ['etah', 'Etah', 'eth', 27.6340, 78.6478],
+      ['etawah', 'Etawah', 'etw', 26.7769, 79.0239],
+      ['farrukhabad', 'Farrukhabad', 'frk', 27.3910, 79.5800],
+      ['fatehpur', 'Fatehpur', 'ftp', 25.9300, 80.8100],
+      ['firozabad', 'Firozabad', 'frz', 27.1592, 78.3957],
+      ['gautam_buddha_nagar', 'Gautam Buddha Nagar', 'gbn noida greater noida', 28.5708, 77.3261],
+      ['ghaziabad', 'Ghaziabad', 'gzb ncr', 28.6692, 77.4538],
+      ['ghazipur', 'Ghazipur', 'ghp', 25.5840, 83.5770],
+      ['gonda', 'Gonda', 'gnd', 27.1330, 81.9610],
+      ['gorakhpur', 'Gorakhpur', 'gkp', 26.7606, 83.3732],
+      ['hamirpur', 'Hamirpur', 'hmr', 25.9500, 80.0200],
+      ['hapur', 'Hapur', 'hpr', 28.7306, 77.7759],
+      ['hardoi', 'Hardoi', 'hrd', 27.3948, 80.1310],
+      ['hathras', 'Hathras', 'hth mahamaya nagar', 27.5954, 78.0508],
+      ['jalaun', 'Jalaun', 'jal orai', 25.9900, 79.4500],
+      ['jaunpur', 'Jaunpur', 'jnp', 25.7460, 82.6830],
+      ['jhansi', 'Jhansi', 'jhs', 25.4484, 78.5685],
+      ['kannauj', 'Kannauj', 'knj', 27.0518, 79.9140],
+      ['kanpur_dehat', 'Kanpur Dehat', 'knd akbarpur', 26.4000, 79.9500],
+      ['kanpur_nagar', 'Kanpur Nagar', 'knp kanpur', 26.4499, 80.3319],
+      ['kasganj', 'Kasganj', 'ksg', 27.8042, 78.6469],
+      ['kaushambi', 'Kaushambi', 'ksm manjhanpur', 25.5300, 81.2100],
+      ['kushinagar', 'Kushinagar', 'ksh padrauna', 26.7400, 83.8890],
+      ['lakhimpur_kheri', 'Lakhimpur Kheri', 'lkh kheri', 27.9482, 80.7820],
+      ['lalitpur', 'Lalitpur', 'llt', 24.6900, 78.4100],
+      ['lucknow', 'Lucknow', 'lko up capital', 26.8467, 80.9462],
+      ['maharajganj', 'Maharajganj', 'mrj mahrajganj', 27.1430, 83.5630],
+      ['mahoba', 'Mahoba', 'mhb', 25.2930, 79.8730],
+      ['mainpuri', 'Mainpuri', 'mnp', 27.2356, 79.0256],
+      ['mathura', 'Mathura', 'mtr vrindavan', 27.4924, 77.6737],
+      ['mau', 'Mau', 'mau maunath bhanjan', 25.9410, 83.5610],
+      ['meerut', 'Meerut', 'mrt', 28.9845, 77.7064],
+      ['mirzapur', 'Mirzapur', 'mzp vindhyachal', 25.1460, 82.5690],
+      ['moradabad', 'Moradabad', 'mbd', 28.8386, 78.7733],
+      ['muzaffarnagar', 'Muzaffarnagar', 'mzn', 29.4727, 77.7085],
+      ['pilibhit', 'Pilibhit', 'plb', 28.6316, 79.8044],
+      ['pratapgarh', 'Pratapgarh', 'pbh bela', 25.8960, 81.9420],
+      ['prayagraj', 'Prayagraj', 'pryj allahabad', 25.4358, 81.8463],
+      ['raebareli', 'Raebareli', 'rbl', 26.2309, 81.2409],
+      ['rampur', 'Rampur', 'rmp', 28.7983, 79.0220],
+      ['saharanpur', 'Saharanpur', 'sre', 29.9680, 77.5460],
+      ['sambhal', 'Sambhal', 'smb bhim nagar', 28.5844, 78.5712],
+      ['sant_kabir_nagar', 'Sant Kabir Nagar', 'skn khalilabad', 26.7750, 83.0730],
+      ['shahjahanpur', 'Shahjahanpur', 'spn', 27.8804, 79.9082],
+      ['shamli', 'Shamli', 'shl prabudh nagar', 29.4490, 77.3130],
+      ['shravasti', 'Shravasti', 'srv bhinga', 27.7100, 81.9300],
+      ['siddharthnagar', 'Siddharthnagar', 'sdn naugarh', 27.2930, 83.0950],
+      ['sitapur', 'Sitapur', 'stp', 27.5620, 80.6820],
+      ['sonbhadra', 'Sonbhadra', 'snb rbt', 24.6950, 83.0650],
+      ['sultanpur', 'Sultanpur', 'slt', 26.2648, 82.0727],
+      ['unnao', 'Unnao', 'unn', 26.5393, 80.4878],
+      ['varanasi', 'Varanasi', 'vns kashi banaras', 25.3176, 82.9739]
+    ];
+
+    var VEHICLES = [
+      { id: 'bike', name: 'Bike',     icon: '&#127949;', base: 15, perKm: 7,  eta: 2, plate: 'Hero Splendor+ &bull; UP 64 AB 4321' },
+      { id: 'auto', name: 'Auto',     icon: '&#128762;', base: 25, perKm: 11, eta: 4, plate: 'Bajaj RE &bull; UP 64 T 7812' },
+      { id: 'cab',  name: 'Mini Cab', icon: '&#128662;', base: 45, perKm: 15, eta: 6, plate: 'Maruti WagonR &bull; UP 64 C 2290' }
+    ];
+
+    var PAYMENTS = [
+      { id: 'cash',   label: 'Cash',   icon: '&#128181;' },
+      { id: 'upi',    label: 'UPI',    icon: '&#128241;' },
+      { id: 'wallet', label: 'Wallet', icon: '&#128091;' }
+    ];
+
+    var state = {
+      pickupText: '',
+      pickupCoords: null,
+      dropText: '',
+      dropCoords: null,
+      distanceKm: 4.0,
+      selectedVehicleId: 'bike',
+      promoApplied: false,
+      paymentIdx: 0,
+      walletBalance: 150,
+      profile: { name: 'Arjun', phone: '+91 98765 43210' },
+      activeRide: null,
+      history: [],
+      importedPlaces: []
+    };
+
+    var activeInputField = 'pickup';
+    var showAllUpInSearch = false;
+    var showNearbyPins = false;
+    var map = null;
+    var streetLayer = null;
+    var satLayer = null;
+    var isSatMode = false;
+    var nearbyLayerGroup = null;
+    var pickupMarker = null;
+    var dropMarker = null;
+    var routeLine = null;
+    var findTimer = null;
+    var toastTimer = null;
+    var selectedStars = 5;
+
+    function $(id) { return document.getElementById(id); }
+
+    function showToast(msg) {
+      var t = $('toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { t.classList.add('hidden'); }, 2500);
+    }
+
+    function loadState() {
+      try {
+        var raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          state = Object.assign({}, state, parsed);
+          if (!Array.isArray(state.importedPlaces)) state.importedPlaces = [];
+          if (!Array.isArray(state.history)) state.history = [];
+        }
+      } catch (e) {}
+    }
+
+    function saveState() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    }
+
+    function getAllPlaces() {
+      var list = [];
+      for (var i = 0; i < LOCAL_SPOTS.length; i++) list.push(LOCAL_SPOTS[i]);
+      for (var j = 0; j < state.importedPlaces.length; j++) list.push(state.importedPlaces[j]);
+      for (var k = 0; k < UP_DISTRICTS.length; k++) {
+        var d = UP_DISTRICTS[k];
+        list.push({
+          id: 'dist_' + d[0],
+          name: d[1] + ' District',
+          subtitle: 'Uttar Pradesh &bull; District HQ',
+          aliases: d[2],
+          lat: d[3],
+          lng: d[4]
+        });
+      }
+      return list;
+    }
+
+    function getVehicle(id) {
+      for (var i = 0; i < VEHICLES.length; i++) {
+        if (VEHICLES[i].id === id) return VEHICLES[i];
+      }
+      return VEHICLES[0];
+    }
+
+    function haversineKm(c1, c2) {
+      var R = 6371;
+      var dLat = (c2.lat - c1.lat) * Math.PI / 180;
+      var dLng = (c2.lng - c1.lng) * Math.PI / 180;
+      var a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(c1.lat * Math.PI / 180) * Math.cos(c2.lat * Math.PI / 180) *
+        Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return Math.max(0.8, +(R * c * 1.28).toFixed(1));
+    }
+
+    function findNearestLocalPlace(lat, lng) {
+      var places = getAllPlaces();
+      var best = places[0];
+      var bestDist = Infinity;
+      for (var i = 0; i < places.length; i++) {
+        var p = places[i];
+        var d = haversineKm({ lat: lat, lng: lng }, { lat: p.lat, lng: p.lng });
+        if (d < bestDist) { bestDist = d; best = p; }
+      }
+      return { place: best, distKm: bestDist };
+    }
+
+    function calcFare(vehicle, km) {
+      var raw = Math.round(vehicle.base + km * vehicle.perKm);
+      var discount = state.promoApplied ? 20 : 0;
+      return Math.max(vehicle.base, raw - discount);
+    }
+
+    // =========================================================================
+    // 3. LEAFLET MAP (CLEAN ON LOAD, TOGGLEABLE NEARBY PINS, ROUTE DRAWING)
+    // =========================================================================
+    function initMap() {
+      try {
+        if (typeof L === 'undefined') return;
+        map = L.map('leafletMap', {
+          center: MAP_CENTER,
+          zoom: 12,
+          zoomControl: false,
+          attributionControl: false
+        });
+        streetLayer = L.tileLayer('https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}', { maxZoom: 20 });
+        satLayer = L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', { maxZoom: 20 });
+        streetLayer.addTo(map);
+        nearbyLayerGroup = L.layerGroup().addTo(map);
+
+        setTimeout(function () {
+          try { if (map) map.invalidateSize(); } catch (e) {}
+        }, 300);
+        syncMapRoute();
+      } catch (e) {}
+    }
+
+    function makePinIcon(colorHex) {
+      return L.divIcon({
+        className: 'custom-map-pin',
+        html: '<div style="width:18px;height:18px;border-radius:999px;background:' + colorHex + ';border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.35);"></div>',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9]
+      });
+    }
+
+    function renderNearbyPins() {
+      if (!map || !nearbyLayerGroup || typeof L === 'undefined') return;
+      nearbyLayerGroup.clearLayers();
+      if (!showNearbyPins) return;
+
+      for (var i = 0; i < LOCAL_SPOTS.length; i++) {
+        (function (spot) {
+          var icon = L.divIcon({
+            className: 'nearby-pin',
+            html: '<div style="background:#0A0A0A;color:#FACC15;font-size:9px;font-weight:800;padding:2px 6px;border-radius:999px;border:1.5px solid #fff;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,0.3);">' + spot.name.split(' (')[0] + '</div>',
+            iconSize: [10, 10],
+            iconAnchor: [5, 5]
+          });
+          var m = L.marker([spot.lat, spot.lng], { icon: icon }).addTo(nearbyLayerGroup);
+          m.on('click', function () {
+            if (!state.pickupCoords) {
+              activeInputField = 'pickup';
+            } else if (!state.dropCoords) {
+              activeInputField = 'drop';
+            }
+            selectPlaceById(spot.id);
+          });
+        })(LOCAL_SPOTS[i]);
+      }
+    }
+
+    function syncMapRoute() {
+      try {
+        if (!map || typeof L === 'undefined') return;
+
+        if (state.pickupCoords) {
+          var pLatLng = [state.pickupCoords.lat, state.pickupCoords.lng];
+          if (pickupMarker) pickupMarker.setLatLng(pLatLng);
+          else pickupMarker = L.marker(pLatLng, { icon: makePinIcon('#16A34A') }).addTo(map);
+        } else if (pickupMarker) {
+          map.removeLayer(pickupMarker);
+          pickupMarker = null;
+        }
+
+        if (state.dropCoords) {
+          var dLatLng = [state.dropCoords.lat, state.dropCoords.lng];
+          if (dropMarker) dropMarker.setLatLng(dLatLng);
+          else dropMarker = L.marker(dLatLng, { icon: makePinIcon('#DC2626') }).addTo(map);
+        } else if (dropMarker) {
+          map.removeLayer(dropMarker);
+          dropMarker = null;
+        }
+
+        if (state.pickupCoords && state.dropCoords) {
+          var pts = [[state.pickupCoords.lat, state.pickupCoords.lng], [state.dropCoords.lat, state.dropCoords.lng]];
+          if (routeLine) routeLine.setLatLngs(pts);
+          else routeLine = L.polyline(pts, { color: '#0A0A0A', weight: 4, dashArray: '8, 6', opacity: 0.9 }).addTo(map);
+          map.fitBounds(routeLine.getBounds(), { padding: [55, 55], maxZoom: 15 });
+        } else {
+          if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+          if (state.pickupCoords) map.setView([state.pickupCoords.lat, state.pickupCoords.lng], 13);
+          else if (state.dropCoords) map.setView([state.dropCoords.lat, state.dropCoords.lng], 13);
+        }
+      } catch (e) {}
+    }
+
+    function toggleMapType() {
+      try {
+        if (!map || !streetLayer || !satLayer) { showToast('Map loading or offline'); return; }
+        isSatMode = !isSatMode;
+        if (isSatMode) {
+          map.removeLayer(streetLayer);
+          satLayer.addTo(map);
+          $('btnToggleMapType').textContent = 'MAP';
+        } else {
+          map.removeLayer(satLayer);
+          streetLayer.addTo(map);
+          $('btnToggleMapType').textContent = 'SAT';
+        }
+      } catch (e) { showToast('Could not switch map layer'); }
+    }
+
+    function recenterMap() {
+      try {
+        if (map) {
+          if (state.pickupCoords && state.dropCoords && routeLine) map.fitBounds(routeLine.getBounds(), { padding: [55, 55], maxZoom: 15 });
+          else if (state.pickupCoords) map.setView([state.pickupCoords.lat, state.pickupCoords.lng], 13);
+          else map.setView(MAP_CENTER, 12);
+        }
+      } catch (e) {}
+      showToast('Map centered');
+    }
+
+    // =========================================================================
+    // 4. AUTOCOMPLETE (100 KM RANKING), GPS & IMPORTER
+    // =========================================================================
+    function updateDirectorySummary() {
+      var imp = state.importedPlaces.length;
+      $('directorySummary').textContent =
+        (showAllUpInSearch ? 'All UP (75 Dist)' : '100 km Priority') +
+        (imp ? ' &bull; +' + imp + ' Imported' : '');
+      $('datasetStatsText').textContent =
+        '75 UP Districts + ' + LOCAL_SPOTS.length + ' Local Spots + ' + imp + ' Imported';
+    }
+
+    function renderSuggestions(query) {
+      var box = $('suggestionBox');
+      if (!box) return;
+      var q = (query || '').trim().toLowerCase();
+      var origin = state.pickupCoords || { lat: MAP_CENTER[0], lng: MAP_CENTER[1] };
+      var html = '';
+
+      if (activeInputField === 'pickup') {
+        html += '<button type="button" id="btnUseGps" class="w-full px-3.5 py-3 flex items-center gap-3 hover:bg-blue-50 text-left transition">' +
+          '<span class="w-8 h-8 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-sm shrink-0">&#128205;</span>' +
+          '<div class="min-w-0 flex-1">' +
+          '<div class="text-xs font-extrabold text-blue-700">Use Current GPS Location</div>' +
+          '<div class="text-[10px] text-gray-500">Fresh GPS (maximumAge: 0) with IP/coarse snap</div>' +
+          '</div></button>';
+      }
+
+      var all = getAllPlaces().map(function (p) {
+        return Object.assign({}, p, { distKm: haversineKm(origin, { lat: p.lat, lng: p.lng }) });
+      });
+
+      var matches = [];
+      for (var i = 0; i < all.length; i++) {
+        var place = all[i];
+        if (!q && !showAllUpInSearch && place.distKm > 100) continue;
+        var hay = (place.name + ' ' + place.subtitle + ' ' + (place.aliases || '')).toLowerCase();
+        var tokens = q.split(/\s+/);
+        var ok = true;
+        for (var t = 0; t < tokens.length; t++) {
+          if (tokens[t] && hay.indexOf(tokens[t]) === -1) { ok = false; break; }
+        }
+        if (!q || ok) matches.push(place);
+      }
+
+      matches.sort(function (a, b) { return a.distKm - b.distKm; });
+
+      if (!matches.length) {
+        html += '<div class="px-4 py-4 text-center text-xs text-gray-500 font-medium">No match. Tap "All UP" or "Data" to import.</div>';
+      } else {
+        var limit = Math.min(matches.length, 40);
+        for (var j = 0; j < limit; j++) {
+          var p = matches[j];
+          var badge = p.distKm <= 100 ? Math.round(p.distKm) + ' km' : 'UP';
+          html += '<button type="button" data-pid="' + p.id + '" class="place-item w-full px-3.5 py-2.5 flex items-center gap-3 hover:bg-yellow-50 text-left transition">' +
+            '<span class="w-8 h-8 rounded-full bg-gray-100 text-gray-700 flex items-center justify-center text-xs shrink-0">' +
+            (activeInputField === 'pickup' ? '&#128994;' : '&#128308;') +
+            '</span>' +
+            '<div class="min-w-0 flex-1">' +
+            '<div class="text-xs font-extrabold text-gray-900 truncate">' + p.name + '</div>' +
+            '<div class="text-[10px] text-gray-500 truncate">' + p.subtitle + '</div>' +
+            '</div>' +
+            '<span class="text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full shrink-0">' + badge + '</span>' +
+            '</button>';
+        }
+      }
+
+      box.innerHTML = html;
+      var gpsBtn = $('btnUseGps');
+      if (gpsBtn) gpsBtn.addEventListener('click', useCurrentGps);
+
+      var items = box.querySelectorAll('.place-item');
+      for (var k = 0; k < items.length; k++) {
+        items[k].addEventListener('click', function () {
+          selectPlaceById(this.getAttribute('data-pid'));
+        });
+      }
+    }
+
+    function selectPlaceById(id) {
+      var all = getAllPlaces();
+      var found = null;
+      for (var i = 0; i < all.length; i++) {
+        if (all[i].id === id) { found = all[i]; break; }
+      }
+      if (!found) return;
+
+      if (activeInputField === 'pickup') {
+        state.pickupText = found.name;
+        state.pickupCoords = { lat: found.lat, lng: found.lng };
+        $('inputPickup').value = found.name;
+        updateClearButtons();
+        showToast('Pickup: ' + found.name);
+        if (!state.dropText) {
+          activeInputField = 'drop';
+          renderSuggestions('');
+          $('inputDrop').focus();
+        }
+      } else {
+        state.dropText = found.name;
+        state.dropCoords = { lat: found.lat, lng: found.lng };
+        $('inputDrop').value = found.name;
+        updateClearButtons();
+        showToast('Drop: ' + found.name);
+      }
+
+      if (state.pickupCoords && state.dropCoords) {
+        state.distanceKm = haversineKm(state.pickupCoords, state.dropCoords);
+      }
+      saveState();
+      syncMapRoute();
+    }
+
+    function useCurrentGps() {
+      if (!navigator.geolocation) { showToast('GPS not supported'); return; }
+      showToast('Reading fresh GPS...');
+      try {
+        navigator.geolocation.getCurrentPosition(
+          function (pos) {
+            var lat = pos.coords.latitude;
+            var lng = pos.coords.longitude;
+            var acc = Math.round(pos.coords.accuracy || 0);
+            var nearest = findNearestLocalPlace(lat, lng);
+            var inSonbhadra = (lat >= 23.9 && lat <= 24.9 && lng >= 82.4 && lng <= 83.5);
+            if (!inSonbhadra || acc > 2000) {
+              state.pickupText = nearest.place.name + ' (Coarse/IP snapped)';
+              state.pickupCoords = { lat: nearest.place.lat, lng: nearest.place.lng };
+              showToast('Snapped to ' + nearest.place.name);
+            } else {
+              state.pickupText = 'GPS: ' + nearest.place.name + (acc ? ' (&plusmn;' + acc + 'm)' : '');
+              state.pickupCoords = { lat: lat, lng: lng };
+              showToast('GPS set near ' + nearest.place.name);
+            }
+            $('inputPickup').value = state.pickupText;
+            updateClearButtons();
+            if (state.dropCoords) state.distanceKm = haversineKm(state.pickupCoords, state.dropCoords);
+            saveState();
+            syncMapRoute();
+            if (!state.dropText) { activeInputField = 'drop'; renderSuggestions(''); $('inputDrop').focus(); }
+          },
+          function () {
+            state.pickupText = 'Renusagar Colgate';
+            state.pickupCoords = { lat: 24.1965, lng: 82.7610 };
+            $('inputPickup').value = state.pickupText;
+            updateClearButtons();
+            saveState();
+            syncMapRoute();
+            showToast('GPS denied &mdash; snapped to Renusagar Colgate');
+          },
+          { enableHighAccuracy: true, timeout: 9000, maximumAge: 0 }
+        );
+      } catch (e) { showToast('Could not read GPS'); }
+    }
+
+    function parseImportedDataset(rawText) {
+      var trimmed = (rawText || '').trim();
+      if (!trimmed) return [];
+      var records = [];
+      if (trimmed.charAt(0) === '[') {
+        var arr = JSON.parse(trimmed);
+        for (var i = 0; i < arr.length; i++) {
+          var item = arr[i];
+          if (!item || !item.name) continue;
+          var lat = Number(item.lat), lng = Number(item.lng);
+          if (isNaN(lat) || isNaN(lng)) { lat = MAP_CENTER[0]; lng = MAP_CENTER[1]; }
+          records.push({
+            id: 'imp_' + i + '_' + String(item.name).toLowerCase().replace(/[^a-z0-9]+/g, '_'),
+            name: String(item.name).trim(),
+            subtitle: String(item.subtitle || 'Imported Data').trim(),
+            aliases: String(item.aliases || '').trim(),
+            lat: lat, lng: lng
+          });
+        }
+      } else {
+        var lines = trimmed.split(/\r?\n/);
+        for (var j = 0; j < lines.length; j++) {
+          var line = lines[j].trim();
+          if (!line) continue;
+          var cols = line.split(',');
+          if (j === 0 && cols[0].trim().toLowerCase() === 'name') continue;
+          var name = (cols[0] || '').trim();
+          if (!name) continue;
+          var cLat = Number(cols[2]), cLng = Number(cols[3]);
+          if (isNaN(cLat) || isNaN(cLng)) { cLat = MAP_CENTER[0]; cLng = MAP_CENTER[1]; }
+          records.push({
+            id: 'imp_' + j + '_' + name.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
+            name: name,
+            subtitle: (cols[1] || 'Imported Data').trim(),
+            aliases: '',
+            lat: cLat, lng: cLng
+          });
+        }
+      }
+      return records;
+    }
+
+    function updateClearButtons() {
+      $('btnClearPickup').classList.toggle('hidden', !$('inputPickup').value.trim());
+      $('btnClearDrop').classList.toggle('hidden', !$('inputDrop').value.trim());
+    }
+
+    // =========================================================================
+    // 5. VIEW RENDERING
+    // =========================================================================
+    function showView(viewId) {
+      var ids = ['viewHome', 'viewSearch', 'viewVehicles', 'viewFinding', 'viewActive', 'viewCompleted'];
+      for (var i = 0; i < ids.length; i++) {
+        var el = $(ids[i]);
+        if (el) el.classList.toggle('hidden', ids[i] !== viewId);
+      }
+    }
+
+    function renderHome() {
+      $('homeUserName').textContent = state.profile.name || 'Arjun';
+      var list = $('homeRecentList');
+      if (!state.history.length) {
+        list.innerHTML = '<div class="text-xs text-gray-400 bg-gray-50 rounded-xl p-3 border border-gray-100">No recent rides yet.</div>';
+        return;
+      }
+      list.innerHTML = state.history.slice(0, 2).map(function (h) {
+        return '<div class="bg-gray-50 border border-gray-200/80 rounded-xl px-3 py-2.5 flex items-center justify-between text-xs">' +
+          '<span class="font-bold text-gray-900 truncate">' + h.route + '</span>' +
+          '<span class="font-black text-gray-900 ml-2">&#8377;' + h.fare + '</span>' +
+          '</div>';
+      }).join('');
+    }
+
+    function renderVehicles() {
+      $('fareRouteLabel').textContent = (state.pickupText || 'Pickup') + ' \u2192 ' + (state.dropText || 'Drop');
+      $('fareDistLabel').textContent = state.distanceKm.toFixed(1) + ' km';
+      var pay = PAYMENTS[state.paymentIdx % PAYMENTS.length];
+      $('payIcon').innerHTML = pay.icon;
+      $('payLabel').textContent = pay.label;
+
+      var html = '';
+      for (var i = 0; i < VEHICLES.length; i++) {
+        var v = VEHICLES[i];
+        var fare = calcFare(v, state.distanceKm);
+        var selected = v.id === state.selectedVehicleId;
+        html += '<button data-vid="' + v.id + '" class="veh-card w-full p-3 rounded-2xl border-2 flex items-center justify-between text-left transition ' +
+          (selected ? 'border-[#0A0A0A] bg-yellow-50' : 'border-gray-200 bg-white hover:bg-gray-50') + '">' +
+          '<div class="flex items-center gap-3">' +
+          '<span class="text-2xl">' + v.icon + '</span>' +
+          '<div><div class="flex items-center gap-1.5">' +
+          '<span class="font-extrabold text-sm text-gray-900">' + v.name + '</span>' +
+          '<span class="text-[10px] font-bold bg-green-100 text-green-700 px-1.5 py-0.5 rounded-full">' + v.eta + ' min</span>' +
+          '</div><span class="text-[11px] text-gray-500">&#8377;' + v.perKm + '/km</span></div></div>' +
+          '<span class="text-base font-black text-gray-900">&#8377;' + fare + '</span></button>';
+      }
+      $('vehicleList').innerHTML = html;
+
+      var cards = document.querySelectorAll('.veh-card');
+      for (var j = 0; j < cards.length; j++) {
+        cards[j].addEventListener('click', function () {
+          state.selectedVehicleId = this.getAttribute('data-vid');
+          saveState();
+          renderVehicles();
+        });
+      }
+      var curV = getVehicle(state.selectedVehicleId);
+      $('bookBtnLabel').textContent = 'Book ' + curV.name + ' \u2022 \u20B9' + calcFare(curV, state.distanceKm);
+    }
+
+    function renderProfileAndWallet() {
+      var name = state.profile.name || 'Arjun';
+      $('drawerAvatar').textContent = name.charAt(0).toUpperCase();
+      $('drawerName').textContent = name;
+      $('drawerPhone').textContent = state.profile.phone || '+91 98765 43210';
+      $('drawerWallet').textContent = '\u20B9' + state.walletBalance;
+      $('walletBalanceText').textContent = '\u20B9' + state.walletBalance;
+      $('inputProfileName').value = name;
+      $('inputProfilePhone').value = state.profile.phone || '';
+      updateDirectorySummary();
+    }
+
+    function renderHistoryModal() {
+      var el = $('historyList');
+      if (!state.history.length) {
+        el.innerHTML = '<div class="text-center text-gray-400 text-xs py-12">No rides completed yet.</div>';
+        return;
+      }
+      el.innerHTML = state.history.map(function (h) {
+        return '<div class="bg-gray-50 border border-gray-200 rounded-2xl p-3 flex items-center justify-between text-xs">' +
+          '<div class="min-w-0"><div class="font-bold text-gray-900 truncate">' + h.route + '</div>' +
+          '<div class="text-[10px] text-gray-500 mt-0.5">' + h.vehicle + ' &bull; &#9733;' + h.stars + ' &bull; ' + h.date + '</div></div>' +
+          '<span class="font-black text-sm text-gray-900 ml-2">&#8377;' + h.fare + '</span></div>';
+      }).join('');
+    }
+
+    function updateStarUI(count) {
+      selectedStars = count;
+      var btns = document.querySelectorAll('.star-btn');
+      for (var i = 0; i < btns.length; i++) {
+        var val = Number(btns[i].getAttribute('data-star'));
+        btns[i].classList.toggle('text-amber-400', val <= count);
+        btns[i].classList.toggle('text-gray-300', val > count);
+      }
+    }
+
+    // =========================================================================
+    // 6. DRAWER & EVENT BINDINGS
+    // =========================================================================
+    function openDrawer() {
+      renderProfileAndWallet();
+      $('sideDrawer').classList.remove('hidden');
+      requestAnimationFrame(function () {
+        $('drawerBackdrop').classList.remove('opacity-0');
+        $('drawerPanel').classList.remove('-translate-x-full');
+      });
+    }
+
+    function closeDrawer() {
+      $('drawerBackdrop').classList.add('opacity-0');
+      $('drawerPanel').classList.add('-translate-x-full');
+      setTimeout(function () { $('sideDrawer').classList.add('hidden'); }, 240);
+    }
+
+    function openSearchView() {
+      $('inputPickup').value = state.pickupText;
+      $('inputDrop').value = state.dropText;
+      updateClearButtons();
+      updateDirectorySummary();
+      activeInputField = state.pickupText ? 'drop' : 'pickup';
+      renderSuggestions(activeInputField === 'pickup' ? state.pickupText : state.dropText);
+      showView('viewSearch');
+    }
+
+    function bindEvents() {
+      $('btnOpenDrawer').addEventListener('click', openDrawer);
+      $('drawerBackdrop').addEventListener('click', closeDrawer);
+      $('btnToggleMapType').addEventListener('click', toggleMapType);
+      $('btnRecenter').addEventListener('click', recenterMap);
+
+      $('btnTogglePins').addEventListener('click', function () {
+        showNearbyPins = !showNearbyPins;
+        this.classList.toggle('bg-[#FACC15]', showNearbyPins);
+        renderNearbyPins();
+        showToast(showNearbyPins ? 'Nearby pins shown' : 'Nearby pins hidden');
+      });
+
+      $('btnOpenSearch').addEventListener('click', openSearchView);
+      $('btnSearchDataset').addEventListener('click', function () {
+        renderProfileAndWallet();
+        $('modalDataset').classList.remove('hidden');
+      });
+
+      $('btnToggleRadius').addEventListener('click', function () {
+        showAllUpInSearch = !showAllUpInSearch;
+        this.textContent = showAllUpInSearch ? '100 km' : 'All UP';
+        updateDirectorySummary();
+        renderSuggestions(activeInputField === 'pickup' ? $('inputPickup').value : $('inputDrop').value);
+      });
+
+      var serviceBtns = document.querySelectorAll('.service-pick');
+      for (var i = 0; i < serviceBtns.length; i++) {
+        serviceBtns[i].addEventListener('click', function () {
+          state.selectedVehicleId = this.getAttribute('data-service');
+          saveState();
+          openSearchView();
+        });
+      }
+
+      $('btnHomeHistory').addEventListener('click', function () {
+        renderHistoryModal();
+        $('modalHistory').classList.remove('hidden');
+      });
+
+      $('inputPickup').addEventListener('focus', function () { activeInputField = 'pickup'; renderSuggestions(this.value); });
+      $('inputPickup').addEventListener('input', function () {
+        activeInputField = 'pickup';
+        state.pickupText = this.value;
+        state.pickupCoords = null;
+        updateClearButtons();
+        renderSuggestions(this.value);
+      });
+
+      $('inputDrop').addEventListener('focus', function () { activeInputField = 'drop'; renderSuggestions(this.value); });
+      $('inputDrop').addEventListener('input', function () {
+        activeInputField = 'drop';
+        state.dropText = this.value;
+        state.dropCoords = null;
+        updateClearButtons();
+        renderSuggestions(this.value);
+      });
+
+      $('btnClearPickup').addEventListener('click', function () {
+        state.pickupText = ''; state.pickupCoords = null; $('inputPickup').value = '';
+        activeInputField = 'pickup'; updateClearButtons(); syncMapRoute(); renderSuggestions(''); $('inputPickup').focus();
+      });
+
+      $('btnClearDrop').addEventListener('click', function () {
+        state.dropText = ''; state.dropCoords = null; $('inputDrop').value = '';
+        activeInputField = 'drop'; updateClearButtons(); syncMapRoute(); renderSuggestions(''); $('inputDrop').focus();
+      });
+
+      $('btnClearRoute').addEventListener('click', function () {
+        state.pickupText = ''; state.pickupCoords = null; state.dropText = ''; state.dropCoords = null;
+        $('inputPickup').value = ''; $('inputDrop').value = '';
+        activeInputField = 'pickup'; updateClearButtons(); saveState(); syncMapRoute(); renderSuggestions('');
+        showToast('Route cleared');
+      });
+
+      $('btnBackHome').addEventListener('click', function () { renderHome(); showView('viewHome'); });
+
+      $('btnConfirmRoute').addEventListener('click', function () {
+        var p = $('inputPickup').value.trim();
+        var d = $('inputDrop').value.trim();
+        if (!p || !d) { showToast('Please select both Pickup & Drop'); return; }
+        state.pickupText = p; state.dropText = d;
+        state.distanceKm = (state.pickupCoords && state.dropCoords)
+          ? haversineKm(state.pickupCoords, state.dropCoords)
+          : Math.max(2.0, Math.min(12.0, 2.5 + ((p.length + d.length) % 8)));
+        saveState(); syncMapRoute(); renderVehicles(); showView('viewVehicles');
+      });
+
+      $('btnBackSearch').addEventListener('click', openSearchView);
+
+      $('btnApplyPromo').addEventListener('click', function () {
+        if ($('promoInput').value.trim().toUpperCase() === 'RIDE50') {
+          state.promoApplied = true;
+          $('promoBadge').textContent = 'RIDE50 applied! \u20B920 OFF your ride.';
+          $('promoBadge').classList.remove('hidden');
+          saveState(); renderVehicles();
+        } else { showToast('Try promo code RIDE50'); }
+      });
+
+      $('btnCyclePay').addEventListener('click', function () {
+        state.paymentIdx = (state.paymentIdx + 1) % PAYMENTS.length;
+        saveState(); renderVehicles();
+      });
+
+      $('btnBookRide').addEventListener('click', function () {
+        var v = getVehicle(state.selectedVehicleId);
+        var fare = calcFare(v, state.distanceKm);
+        var otp = String(Math.floor(1000 + Math.random() * 9000));
+        state.activeRide = { pickup: state.pickupText, drop: state.dropText, vehicle: v.name, plate: v.plate, fare: fare, otp: otp, status: 'finding' };
+        saveState();
+        $('findingVehicle').textContent = v.name;
+        $('findingFare').textContent = '\u20B9' + fare;
+        showView('viewFinding');
+
+        clearTimeout(findTimer);
+        findTimer = setTimeout(function () {
+          if (!state.activeRide || state.activeRide.status !== 'finding') return;
+          state.activeRide.status = 'assigned';
+          saveState();
+          $('activeChip').textContent = 'Captain Arriving';
+          $('activeChip').className = 'inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#FACC15] text-[#0A0A0A] mb-1';
+          $('activeTitle').textContent = v.eta + ' mins away';
+          $('activeOtp').textContent = state.activeRide.otp;
+          $('activeVehiclePlate').innerHTML = state.activeRide.plate;
+          $('btnStartTrip').classList.remove('hidden');
+          $('btnFinishTrip').classList.add('hidden');
+          showView('viewActive');
+          showToast('Captain Rahul Kumar assigned!');
+        }, 1800);
+      });
+
+      $('btnCancelFinding').addEventListener('click', function () {
+        clearTimeout(findTimer); state.activeRide = null; saveState(); showView('viewHome'); showToast('Ride cancelled');
+      });
+
+      $('btnStartTrip').addEventListener('click', function () {
+        if (!state.activeRide) return;
+        state.activeRide.status = 'started'; saveState();
+        $('activeChip').textContent = 'Ride Started';
+        $('activeChip').className = 'inline-block text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-green-400 text-[#0A0A0A] mb-1';
+        $('activeTitle').textContent = 'Heading to ' + state.activeRide.drop;
+        $('btnStartTrip').classList.add('hidden'); $('btnFinishTrip').classList.remove('hidden');
+        showToast('OTP verified! Trip started.');
+      });
+
+      $('btnFinishTrip').addEventListener('click', function () {
+        if (!state.activeRide) return;
+        var pay = PAYMENTS[state.paymentIdx % PAYMENTS.length];
+        if (pay.id === 'wallet') state.walletBalance = Math.max(0, state.walletBalance - state.activeRide.fare);
+        $('doneRouteText').textContent = state.activeRide.pickup + ' \u2192 ' + state.activeRide.drop;
+        $('doneFareText').textContent = '\u20B9' + state.activeRide.fare;
+        $('donePayText').textContent = 'Paid via ' + pay.label;
+        updateStarUI(5); showView('viewCompleted');
+      });
+
+      $('btnCancelActive').addEventListener('click', function () {
+        state.activeRide = null; saveState(); showView('viewHome'); showToast('Active ride cancelled');
+      });
+
+      $('btnCallCaptain').addEventListener('click', function () { showToast('Calling Rahul Kumar...'); });
+
+      var starBtns = document.querySelectorAll('.star-btn');
+      for (var s = 0; s < starBtns.length; s++) {
+        starBtns[s].addEventListener('click', function () { updateStarUI(Number(this.getAttribute('data-star'))); });
+      }
+
+      $('btnDoneFinish').addEventListener('click', function () {
+        if (state.activeRide) {
+          state.history.unshift({
+            route: state.activeRide.pickup + ' \u2192 ' + state.activeRide.drop,
+            vehicle: state.activeRide.vehicle,
+            fare: state.activeRide.fare,
+            stars: selectedStars,
+            date: new Date().toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })
+          });
+        }
+        state.activeRide = null; state.promoApplied = false; $('promoBadge').classList.add('hidden');
+        saveState(); renderHome(); renderProfileAndWallet(); showView('viewHome'); showToast('Thanks for riding with RideFast!');
+      });
+
+      // Dataset Importer
+      $('btnLoadSampleCsv').addEventListener('click', function () {
+        $('importTextArea').value = 'name,subtitle,lat,lng\nKuldomari,Anpara Block,24.1985,82.7715\nParasi,Sonbhadra,24.2120,82.7960';
+      });
+
+      $('fileImportInput').addEventListener('change', function () {
+        var file = this.files && this.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function (ev) { $('importTextArea').value = String(ev.target.result || ''); showToast('File loaded'); };
+        reader.readAsText(file);
+      });
+
+      $('btnApplyImport').addEventListener('click', function () {
+        try {
+          var parsed = parseImportedDataset($('importTextArea').value);
+          if (!parsed.length) { showToast('No valid rows found'); return; }
+          state.importedPlaces = parsed; saveState(); updateDirectorySummary();
+          renderSuggestions(activeInputField === 'pickup' ? state.pickupText : state.dropText);
+          $('modalDataset').classList.add('hidden'); showToast('Imported ' + parsed.length + ' places');
+        } catch (err) { showToast('Invalid JSON/CSV format'); }
+      });
+
+      $('btnClearImportedPlaces').addEventListener('click', function () {
+        state.importedPlaces = []; saveState(); updateDirectorySummary();
+        renderSuggestions(activeInputField === 'pickup' ? state.pickupText : state.dropText);
+        showToast('Imported data cleared');
+      });
+
+      var drawerBtns = document.querySelectorAll('.drawer-open');
+      for (var d = 0; d < drawerBtns.length; d++) {
+        drawerBtns[d].addEventListener('click', function () {
+          closeDrawer();
+          var modalId = this.getAttribute('data-modal');
+          if (modalId === 'modalHistory') renderHistoryModal();
+          if (modalId === 'modalProfile' || modalId === 'modalWallet' || modalId === 'modalDataset') renderProfileAndWallet();
+          $(modalId).classList.remove('hidden');
+        });
+      }
+
+      $('btnDrawerSOS').addEventListener('click', function () { closeDrawer(); $('modalSOS').classList.remove('hidden'); });
+      $('btnOpenSOS').addEventListener('click', function () { $('modalSOS').classList.remove('hidden'); });
+      $('btnOpenChat').addEventListener('click', function () { $('modalChat').classList.remove('hidden'); });
+
+      var closeBtns = document.querySelectorAll('.modal-close');
+      for (var c = 0; c < closeBtns.length; c++) {
+        closeBtns[c].addEventListener('click', function () {
+          var modal = this.closest('[id^="modal"]');
+          if (modal) modal.classList.add('hidden');
+        });
+      }
+
+      $('btnClearHistory').addEventListener('click', function () {
+        state.history = []; saveState(); renderHistoryModal(); renderHome(); showToast('History cleared');
+      });
+
+      var addBtns = document.querySelectorAll('.add-bal');
+      for (var w = 0; w < addBtns.length; w++) {
+        addBtns[w].addEventListener('click', function () {
+          state.walletBalance += Number(this.getAttribute('data-add'));
+          saveState(); renderProfileAndWallet(); showToast('Wallet updated');
+        });
+      }
+
+      $('btnSaveProfile').addEventListener('click', function () {
+        state.profile.name = $('inputProfileName').value.trim() || 'Arjun';
+        state.profile.phone = $('inputProfilePhone').value.trim() || '+91 98765 43210';
+        saveState(); renderHome(); renderProfileAndWallet(); $('modalProfile').classList.add('hidden'); showToast('Profile saved');
+      });
+
+      function sendChat(text) {
+        var msg = (text || $('chatInput').value).trim();
+        if (!msg) return;
+        var box = $('chatMessages');
+        var div = document.createElement('div');
+        div.className = 'bg-[#0A0A0A] text-[#FACC15] rounded-2xl rounded-tr-sm px-3.5 py-2 text-xs font-bold ml-auto max-w-[80%]';
+        div.textContent = msg;
+        box.appendChild(div); box.scrollTop = box.scrollHeight; $('chatInput').value = '';
+      }
+
+      $('btnSendChat').addEventListener('click', function () { sendChat(); });
+      var quickChats = document.querySelectorAll('.quick-chat');
+      for (var q = 0; q < quickChats.length; q++) {
+        quickChats[q].addEventListener('click', function () { sendChat(this.getAttribute('data-reply')); });
+      }
+
+      $('btnSos112').addEventListener('click', function () { showToast('Dialing 112...'); });
+      $('btnSos100').addEventListener('click', function () { showToast('Dialing 100...'); });
+      $('btnSosShare').addEventListener('click', function () { showToast('Live ride status copied!'); });
+    }
+
+    // =========================================================================
+    // 7. SAFE INITIALIZATION
+    // =========================================================================
+    try {
+      loadState();
+      bindEvents();
+      renderHome();
+      renderProfileAndWallet();
+      initMap();
+    } catch (e) {}
+  </script>
+</body>
+</html>
